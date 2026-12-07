@@ -1,3 +1,100 @@
+# Pulseem SMS provider for Microsoft Entra ID (BYOT)
+
+This repository is **Pulseem's provider fork** of Microsoft's open-source
+[external phone provider sample](https://github.com/Azure-Samples/ExternalPhoneProvider-AzureFunction-Sample)
+(Azure-Samples, MIT license), based on upstream commit `51d5ac9a`. It adds a Pulseem adapter so that
+Microsoft Entra ID can send SMS sign-in one-time codes through Pulseem, using Entra ID's
+Bring Your Own Telephony (BYOT) option. Each organization deploys it as an Azure Function
+in its own Azure subscription.
+
+> **This is not a Microsoft product.** It is a Pulseem integration built on Microsoft's
+> public sample. Microsoft does not endorse, certify or support it.
+
+## Who it is for
+
+Organizations that use Microsoft Entra ID and want it to send SMS verification codes
+through their Pulseem account.
+
+## What it supports
+
+| | |
+| --- | --- |
+| Channel | **SMS only.** Voice is not supported, so do not enable the voice method for this provider. |
+| Runtime | **JavaScript (Node.js) only.** The C# and Python folders and their releases contain no Pulseem adapter. |
+| Destinations | Israel (`972`) only, by default. To allow other country calling codes, add them to the setup command (see [Install](#install)). |
+| Routes | `global` and `eu`. Setup picks the route from your tenant. Both use the same Pulseem API endpoint, so the `eu` route is not a data-residency commitment. |
+| Results | A success means Pulseem **accepted** the request, not that the SMS was delivered. See [PULSEEM.md](PULSEEM.md) for the asynchronous setting and retry behaviour. |
+
+## Before you start
+
+- A Pulseem account with an **API key** and an **approved sender name**. If you are
+  missing either, contact [support@pulseem.com](mailto:support@pulseem.com).
+- The [prerequisites](docs/Set%20up%20SMS%20and%20voice%20with%20your%20own%20telephony%20provider%20by%20using%20APIs%20-%20BYOT.md#prerequisites)
+  and [required permissions](docs/Set%20up%20SMS%20and%20voice%20with%20your%20own%20telephony%20provider%20by%20using%20APIs%20-%20BYOT.md#required-permissions)
+  in Microsoft's customer guide. Setup runs in Azure Cloud Shell (PowerShell) or
+  PowerShell 7.
+
+## Install
+
+Current release: [`epp-packages-1-1-javascript`](https://github.com/Pulseem/pulseem-entra-byot/releases/tag/epp-packages-1-1-javascript),
+built and tested from commit `a87ea76d79754defe2c1341259f045e90cbddf19`.
+
+```powershell
+$repository = 'Pulseem/pulseem-entra-byot'
+$revision   = 'a87ea76d79754defe2c1341259f045e90cbddf19'
+
+Invoke-WebRequest `
+    -Uri "https://raw.githubusercontent.com/$repository/$revision/setup/Setup-Epp.ps1" `
+    -OutFile .\Setup-Epp.ps1
+
+# Review the downloaded script before you run it.
+.\Setup-Epp.ps1 -SourceRepository $repository -SourceRef $revision `
+    -Provider pulseem -Language javascript `
+    -PackageReleaseTag epp-packages-1-1-javascript
+```
+
+`-PackageReleaseTag` pins the install to that exact release. Setup checks the downloaded
+package against the release's `SHA256SUMS.txt`, and asks for your approved Pulseem sender
+name.
+
+To send to countries other than Israel, add the allowed country calling codes to the
+`.\Setup-Epp.ps1` command, for example
+`-ProviderEnvironment @{ PULSEEM_ALLOWED_COUNTRY_CODES = '972,1,44' }`. The other Pulseem
+settings and their defaults are listed in [PULSEEM.md](PULSEEM.md).
+
+After setup:
+
+1. In the Azure portal, open **Key Vault** > **Secrets** > `pulseem-api-key`. If the secret
+   did not exist yet, setup created it as a disabled placeholder. Select **New Version**,
+   paste your Pulseem API key, and make sure the new version is **enabled**.
+2. Continue with Microsoft's customer guide:
+   [evaluation, policy and testing](docs/Set%20up%20SMS%20and%20voice%20with%20your%20own%20telephony%20provider%20by%20using%20APIs%20-%20BYOT.md#step-4-update-the-authentication-method-policy).
+   Setup's closing message also mentions voice. With Pulseem, test and enable **SMS only**.
+
+Settings, behaviour and tests of the Pulseem adapter are described in [PULSEEM.md](PULSEEM.md).
+
+## Support
+
+- **Pulseem adapter, Pulseem account, API key, sender name or delivery:**
+  [support@pulseem.com](mailto:support@pulseem.com)
+- **Microsoft Entra ID or Azure configuration:** Microsoft support
+
+Never include API keys, one-time codes, phone numbers, encrypted request bodies or raw
+provider responses in an email, an issue or a pull request.
+
+To report a security vulnerability, do not open a public issue. Follow Pulseem's
+[security policy](https://github.com/Pulseem/.github/blob/main/SECURITY.md).
+
+## About the rest of this page
+
+Everything below this section is Microsoft's original README for the sample. It describes
+the sample's built-in providers (Infobip, Soprano and Telesign), not Pulseem. Its Quick
+start downloads setup from Microsoft's repository, which does not include the Pulseem
+provider, and its "Get help" section refers to Microsoft's repository. **To install
+Pulseem, use the [Install](#install) section above.**
+
+---
+
 # External phone provider Azure Functions sample
 
 This external phone provider (EPP) sample connects Microsoft Entra ID to a phone provider for
