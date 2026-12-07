@@ -36,12 +36,12 @@ and optionally by voice call, through their Pulseem account.
 
 ## Install
 
-Current release: [`epp-packages-1-1-javascript`](https://github.com/Pulseem/pulseem-entra-byot/releases/tag/epp-packages-1-1-javascript),
-built and tested from commit `a87ea76d79754defe2c1341259f045e90cbddf19`.
+Current release: [`epp-packages-4-1-javascript`](https://github.com/Pulseem/pulseem-entra-byot/releases/tag/epp-packages-4-1-javascript),
+built and tested from commit `052e93ce75f3e29db1a5ac2f5d20cc6f77e7a42d`.
 
 ```powershell
 $repository = 'Pulseem/pulseem-entra-byot'
-$revision   = 'a87ea76d79754defe2c1341259f045e90cbddf19'
+$revision   = '052e93ce75f3e29db1a5ac2f5d20cc6f77e7a42d'
 
 Invoke-WebRequest `
     -Uri "https://raw.githubusercontent.com/$repository/$revision/setup/Setup-Epp.ps1" `
@@ -50,7 +50,7 @@ Invoke-WebRequest `
 # Review the downloaded script before you run it.
 .\Setup-Epp.ps1 -SourceRepository $repository -SourceRef $revision `
     -Provider pulseem -Language javascript `
-    -PackageReleaseTag epp-packages-1-1-javascript
+    -PackageReleaseTag epp-packages-4-1-javascript
 ```
 
 `-PackageReleaseTag` pins the install to that exact release. Setup checks the downloaded
