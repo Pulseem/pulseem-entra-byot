@@ -29,7 +29,17 @@ upload the real key as a new enabled version in the portal).
 
 ## Behaviour
 
-- Microsoft Entra ID's message is sent unchanged (the OTP keeps its leading zeros).
+- Microsoft Entra ID's message is sent as received (the OTP keeps its leading zeros), with one change:
+  the word `Microsoft` is removed. In Pulseem's tests (December 2026), Entra's text
+  (`Use verification code … for Microsoft authentication.`), sent from a sender other than Microsoft's,
+  was not delivered to an Israeli mobile number; the same text without the word was delivered.
+  - Only `Microsoft` or `MICROSOFT` standing as a word is removed, together with what would otherwise be
+    left dangling next to it: one space, a possessive `'s`, a joining hyphen (`Microsoft-Konto`), a short
+    Hebrew prefix (`ה-Microsoft`, `בMicrosoft`) and brackets or quotes left empty. Nothing else changes.
+  - Lowercase `microsoft`, domains (`Microsoft.com`) and longer words (`Microsoft365`) are left alone.
+  - If the removal would leave no letter or digit, or would lose the code, the original text is sent.
+  - The BYOT contract ([docs/CONTRACT.md](docs/CONTRACT.md)) requires only a nonblank localized message
+    containing the passcode. The sender name (`PULSEEM_SENDER_ID`) tells users who sent the code.
 - The phone number must be E.164 (`+...`). `+9720...` is normalised to `972...`. A 9-digit number
   starting with 5 is refused, because Pulseem would rewrite it to an Israeli mobile.
 - `IsAutomaticUnsubscribeLink` is always `false`.

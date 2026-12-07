@@ -68,6 +68,82 @@ function isAsync(env) {
     return String(env.PULSEEM_IS_ASYNC ?? '').trim().toLowerCase() !== 'false';
 }
 
+// Microsoft Entra ID's text names Microsoft ("Use verification code 123456 for Microsoft authentication.").
+// Sent from a sender that is not Microsoft's, that text was not delivered to an Israeli mobile number,
+// while the same text without the word was delivered. So the word "Microsoft" (or "MICROSOFT") is removed
+// where it stands as a word, together with what would otherwise be left dangling next to it: one space,
+// a possessive 's, a joining hyphen ("Microsoft-Konto"), a short Hebrew prefix ("ה-Microsoft",
+// "בMicrosoft") and brackets or quotes left empty. Nothing else in the text changes. Lowercase
+// "microsoft" and domains ("Microsoft.com") are left alone. A message without the word is sent exactly
+// as received, and so is any message the removal would leave without a letter, a digit or the code.
+const BRAND = /Microsoft|MICROSOFT/g;
+const HEBREW_LETTER = /[\u05D0-\u05EA]/;
+const SPACE = /[ \t\u00A0\u202F]/;
+const BIDI_MARK = /[\u200E\u200F\u061C]/;
+const LATIN_WORD_CHAR = /[\p{Script=Latin}\p{N}\p{M}_]/u;
+const EMPTY_PAIRS = new Map([['(', ')'], ['[', ']'], ['"', '"'], ["'", "'"],
+    ['\u00AB', '\u00BB'], ['\u00BB', '\u00AB'], ['\u201C', '\u201D'], ['\u201D', '\u201D'], ['\u201E', '\u201C'],
+    ['\u2018', '\u2019'], ['\u3010', '\u3011'], ['\u300C', '\u300D'], ['\u300E', '\u300F'], ['\uFF08', '\uFF09'],
+    ['\u300A', '\u300B']]);
+
+function containsCode(text, otp) {
+    const escaped = otp.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`(?<!\\d)${escaped}(?!\\d)`).test(text);
+}
+
+function removeBrandAt(text, index, length) {
+    let start = index;
+    let end = index + length;
+    while (BIDI_MARK.test(text[start - 1] ?? '')) start -= 1;
+    while (BIDI_MARK.test(text[end] ?? '')) end += 1;
+    const before = text[start - 1] ?? '';
+    const after = text[end] ?? '';
+    if (LATIN_WORD_CHAR.test(before) || LATIN_WORD_CHAR.test(after)) return null;
+    if (/[./@]/.test(before) || (/[./@]/.test(after) && /[\p{L}\p{N}]/u.test(text[end + 1] ?? ''))) return null;
+
+    const possessive = /^['\u2019][sS](?![\p{L}\p{N}])/u.exec(text.slice(end));
+    if (possessive) end += possessive[0].length;
+    if (/^[\u00AE\u2122]/.test(text.slice(end))) end += 1;
+    const joinsNext = /^[-\u05BE]\p{L}/u.test(text.slice(end));
+    if (joinsNext) end += 1;
+
+    if (HEBREW_LETTER.test(before)) {
+        const prefix = /(?:^|[^\p{L}\p{N}])([\u05D0-\u05EA]{1,2})$/u.exec(text.slice(0, start));
+        if (!prefix) return null;
+        start -= prefix[1].length;
+    } else if (/[-\u05BE]/.test(before)) {
+        const prefix = /(?:^|[^\p{L}\p{N}])([\u05D0-\u05EA]{1,2}[-\u05BE])$/u.exec(text.slice(0, start));
+        if (prefix) start -= prefix[1].length;
+    }
+
+    const close = EMPTY_PAIRS.get(text[start - 1]);
+    if (close !== undefined && close === text[end]) {
+        start -= 1;
+        end += 1;
+        if (SPACE.test(text[start - 1] ?? '')) start -= 1;
+    } else if (!joinsNext) {
+        if (SPACE.test(text[start - 1] ?? '')) start -= 1;
+        else if ((start === 0 || /[\r\n]/.test(text[start - 1])) && SPACE.test(text[end] ?? '')) end += 1;
+    }
+    // Never join two Latin letters or digits that the word kept apart (for example the code and other digits).
+    if (LATIN_WORD_CHAR.test(text[start - 1] ?? '') && LATIN_WORD_CHAR.test(text[end] ?? '')) return null;
+    return text.slice(0, start) + text.slice(end);
+}
+
+function smsText(message, otp) {
+    const hits = [...message.matchAll(BRAND)].reverse();
+    if (hits.length === 0) return message;
+    let text = message;
+    for (const hit of hits) {
+        const next = removeBrandAt(text, hit.index, hit[0].length);
+        if (next !== null) text = next;
+    }
+    if (text === message) return message;
+    if (!/[\p{L}\p{N}]/u.test(text)) return message;
+    if (typeof otp === 'string' && otp && containsCode(message, otp) && !containsCode(text, otp)) return message;
+    return text;
+}
+
 const provider = Object.freeze({
     name: 'pulseem',
     authenticationMode: 'apiKey',
@@ -95,7 +171,7 @@ const provider = Object.freeze({
                 SMSSendData: {
                     FromNumber: sender,
                     ToNumberList: [recipient(delivery.phoneNumber, env)],
-                    TextList: [delivery.message],
+                    TextList: [smsText(delivery.message, delivery.otp)],
                     ReferenceList: [reference],
                     IsAutomaticUnsubscribeLink: false,
                 },

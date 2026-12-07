@@ -74,6 +74,69 @@ test('the OTP is delivered exactly as received, including leading zeros', () => 
     }
 });
 
+test('the word Microsoft is removed with what it would leave dangling; nothing else changes', () => {
+    const text = (message, otp = null) => bodyOf({ delivery: delivery({ message, otp }) }).SMSSendData.TextList[0];
+    const cases = [
+        ['Use verification code 123456 for Microsoft authentication.', 'Use verification code 123456 for authentication.'],
+        ['Microsoft verification code: 004213', 'verification code: 004213'],
+        ['Your MICROSOFT account code is 0042', 'Your account code is 0042'],
+        ['Use 1234 for Microsoft’s sign-in.', 'Use 1234 for sign-in.'],
+        ["Use 1234 for Microsoft's sign-in.", 'Use 1234 for sign-in.'],
+        ['Use 1234 to verify your account with Microsoft.', 'Use 1234 to verify your account with.'],
+        ['Use\u00A0verification code 1234 for\u00A0Microsoft\u00A0authentication.', 'Use\u00A0verification code 1234 for\u00A0authentication.'],
+        ['Microsoft Microsoft code 0042', 'code 0042'],
+        ['Code 0042\nMicrosoft authentication', 'Code 0042\nauthentication'],
+        ['Code: 0042 (Microsoft)', 'Code: 0042'],
+        ['Code 0042 for "Microsoft" sign-in.', 'Code 0042 for sign-in.'],
+        ['Код 0042 «Microsoft».', 'Код 0042.'],
+        ['Code 0042 für die Microsoft-Authentifizierung.', 'Code 0042 für die Authentifizierung.'],
+        ['Microsoft® code 0042', 'code 0042'],
+        ['השתמש בקוד 004213 לאימות Microsoft.', 'השתמש בקוד 004213 לאימות.'],
+        ['קוד 0042 לחשבון ה-Microsoft שלך', 'קוד 0042 לחשבון שלך'],
+        ['קוד 0042 לאימות בMicrosoft', 'קוד 0042 לאימות'],
+        ['使用验证码 0042 进行Microsoft身份验证', '使用验证码 0042 进行身份验证'],
+    ];
+    const reviewCases = [
+        ["Use 1234 for MICROSOFT'S sign-in.", 'Use 1234 for sign-in.'],
+        ['\u05e7\u05d5\u05d3 0042 \u05dc\u05d7\u05e9\u05d1\u05d5\u05df \u05d4-\u200EMicrosoft \u05e9\u05dc\u05da', '\u05e7\u05d5\u05d3 0042 \u05dc\u05d7\u05e9\u05d1\u05d5\u05df \u05e9\u05dc\u05da'],
+        ['\u05e7\u05d5\u05d3 0042 \u05dc\u05d0\u05d9\u05de\u05d5\u05ea \u200EMicrosoft\u200E.', '\u05e7\u05d5\u05d3 0042 \u05dc\u05d0\u05d9\u05de\u05d5\u05ea.'],
+        ['\u3010Microsoft\u3011\u60a8\u7684\u9a8c\u8bc1\u7801\u662f123456', '\u60a8\u7684\u9a8c\u8bc1\u7801\u662f123456'],
+    ];
+    for (const [message, expected] of [...cases, ...reviewCases]) {
+        assert.equal(text(message), expected, message);
+        assert.equal(text(message, message.match(/\d{4,}/)[0]), expected, message);
+    }
+});
+
+test('removing the word never joins the code to other digits or letters, with or without the otp field', () => {
+    const text = (message, otp) => bodyOf({ delivery: delivery({ message, otp }) }).SMSSendData.TextList[0];
+    for (const message of ['Code 0042 (Microsoft)17', 'Use(Microsoft)for 1234', '0042\u200FMicrosoft\u200F17']) {
+        for (const otp of [null, undefined, '0042', '1234']) assert.equal(text(message, otp), message);
+    }
+});
+
+test('a message is sent exactly as received when the word is absent, part of another word, a domain, or all there is', () => {
+    const text = (message, otp = null) => bodyOf({ delivery: delivery({ message, otp }) }).SMSSendData.TextList[0];
+    for (const message of [
+        'MicrosoftOnline code 0042', 'Code 0042 for MyMicrosoft', 'Code 0042 Microsoft365', '  spaced 0012 text\n',
+        'code 0042 see microsoft.com', 'Code 0042 at Microsoft.com', 'Code 0042\n@login.microsoft.com #0042',
+        'Microsoft', 'Microsoft.', 'לאימותMicrosoft 0042',
+    ]) {
+        assert.equal(text(message), message);
+    }
+});
+
+test('only the removal site is tidied; spacing and brackets elsewhere are kept', () => {
+    const text = (message) => bodyOf({ delivery: delivery({ message }) }).SMSSendData.TextList[0];
+    assert.equal(text('Code  0042 () for Microsoft authentication.\n'), 'Code  0042 () for authentication.\n');
+    assert.equal(text('Votre code : 0042. Microsoft'), 'Votre code : 0042.');
+});
+
+test('the code is never merged with other digits or lost', () => {
+    const text = (message, otp) => bodyOf({ delivery: delivery({ message, otp }) }).SMSSendData.TextList[0];
+    assert.equal(text('Code 0042(Microsoft)17', '0042'), 'Code 0042(Microsoft)17');
+});
+
 test('asynchronous send is the default; only the value false selects synchronous', () => {
     for (const value of ['false', ' FALSE ', 'False']) {
         assert.equal(bodyOf({ env: { ...env, PULSEEM_IS_ASYNC: value } }).IsAsync, false);
