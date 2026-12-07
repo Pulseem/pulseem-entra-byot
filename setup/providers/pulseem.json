@@ -1,0 +1,60 @@
+{
+  "deployment": {
+    "enabled": true,
+    "providerName": "Pulseem",
+    "languages": ["javascript"],
+    "supportedEndpointRegions": ["global", "eu"],
+    "authentication": {
+      "mode": "apiKey",
+      "keyVaultSecretName": "pulseem-api-key"
+    },
+    "environmentVariables": {
+      "PULSEEM_SENDER_ID": {
+        "displayName": "Pulseem sender name",
+        "description": "Approved Pulseem sender name: 3 to 11 English letters, digits, space, hyphen, underscore or asterisk, or a 12-digit number.",
+        "source": "input",
+        "required": true,
+        "validation": {
+          "type": "pattern",
+          "pattern": "^(?:[0-9A-Za-z_ *-]{3,11}|[0-9]{12})$"
+        }
+      },
+      "PULSEEM_ALLOWED_COUNTRY_CODES": {
+        "displayName": "Allowed destination country codes",
+        "description": "Comma-separated country calling codes the adapter may send to, for example 972 or 972,1,44. Other destinations are refused before any SMS is sent.",
+        "source": "input",
+        "required": false,
+        "default": "972",
+        "validation": {
+          "type": "pattern",
+          "pattern": "^[1-9][0-9]{0,2}(,[1-9][0-9]{0,2})*$"
+        }
+      },
+      "PULSEEM_IS_ASYNC": {
+        "displayName": "Pulseem asynchronous send",
+        "description": "true (recommended): Pulseem answers as soon as it accepts the request, before its own recipient checks, so a number it later refuses is reported as accepted. false: wait for Pulseem's per-recipient result, which may not arrive within the 2.5-second provider timeout; Pulseem still sends, so a retry can deliver two codes.",
+        "source": "input",
+        "required": false,
+        "default": "true",
+        "validation": {
+          "type": "pattern",
+          "pattern": "^(true|false)$"
+        }
+      }
+    },
+    "routes": {
+      "global": {
+        "smsEndpoint": "https://api.pulseem.com/api/v1/SmsApi/SendSms",
+        "voiceEndpoint": "https://api.pulseem.com/api/v1/SmsApi/SendSms",
+        "timeoutMilliseconds": 2500,
+        "retryIntervalSeconds": 30
+      },
+      "eu": {
+        "smsEndpoint": "https://api.pulseem.com/api/v1/SmsApi/SendSms",
+        "voiceEndpoint": "https://api.pulseem.com/api/v1/SmsApi/SendSms",
+        "timeoutMilliseconds": 2500,
+        "retryIntervalSeconds": 30
+      }
+    }
+  }
+}

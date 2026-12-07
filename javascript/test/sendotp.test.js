@@ -55,6 +55,7 @@ const envKeys = [
     'EPP_OUTBOUND_CLIENT_ID', 'EPP_OUTBOUND_MI_CLIENT_ID', 'KEY_VAULT_URL',
     'EPP_DECRYPTION_KEY_PEM', 'INFOBIP_VOICE_SENDER_ID',
     'EPP_KEY_VAULT_CACHE_ENABLED', 'EPP_ACCESS_TOKEN_CACHE_ENABLED',
+    'PULSEEM_SENDER_ID', 'PULSEEM_IS_ASYNC', 'PULSEEM_ALLOWED_COUNTRY_CODES',
 ];
 const baseDelivery = {
     nonce: 'PRIVATE-NONCE',
@@ -928,4 +929,76 @@ test('fixed logging excludes bodies, secrets, query strings, descriptions and ex
     assert.equal(event('provider_response_processed').providerMessageId, 'support-id');
     assert.equal(event('request_failed'), undefined);
     assert.doesNotMatch(JSON.stringify(records), /PRIVATE|918273|15551234567/);
+});
+
+function usePulseem() {
+    Object.assign(process.env, {
+        EPP_PROVIDER_NAME: 'pulseem',
+        EPP_PROVIDER_AUTH_MODE: 'apiKey',
+        EPP_PROVIDER_SMS_ENDPOINT: 'https://api.pulseem.com/api/v1/SmsApi/SendSms',
+        EPP_PROVIDER_VOICE_ENDPOINT: 'https://api.pulseem.com/api/v1/SmsApi/SendSms',
+        PULSEEM_SENDER_ID: 'Pulseem',
+        PULSEEM_ALLOWED_COUNTRY_CODES: '1',
+    });
+    for (const key of ['EPP_PROVIDER_TENANT_ID', 'EPP_PROVIDER_SCOPE', 'EPP_OUTBOUND_CLIENT_ID', 'EPP_OUTBOUND_MI_CLIENT_ID']) {
+        delete process.env[key];
+    }
+}
+
+function pulseemReply(json) {
+    fetchMock.mock.mockImplementation(async () => ({
+        ok: true, status: 200, text: async () => JSON.stringify(json),
+    }));
+}
+
+test('Pulseem: evaluation reads nothing; live SMS sends one SendSms with the Key Vault key and returns the nonce', async () => {
+    usePulseem();
+    pulseemReply({
+        sendId: 'correlation-id', status: 'Success', error: null, count: 1, success: 0, failure: 0,
+        sessionId: 'pulseem-session', items: [],
+    });
+    const evaluated = await invoke(await envelope({ mode: 2 }));
+    assert.equal(evaluated.status, 200);
+    assert.equal(evaluated.jsonBody.nonce, baseDelivery.nonce);
+    assert.deepEqual([getSecret.mock.callCount(), fetchMock.mock.callCount()], [0, 0]);
+
+    const live = await invoke(await envelope());
+    assert.equal(live.status, 200);
+    assert.equal(live.jsonBody.nonce, baseDelivery.nonce);
+    assert.equal(getSecret.mock.callCount(), 1);
+    assert.equal(getSecret.mock.calls[0].arguments[0], 'pulseem-api-key');
+    assert.equal(getToken.mock.callCount(), 0);
+    assert.equal(fetchMock.mock.callCount(), 1);
+    const [url, request] = fetchMock.mock.calls[0].arguments;
+    assert.equal(url, 'https://api.pulseem.com/api/v1/SmsApi/SendSms');
+    assert.equal(request.headers.APIKEY, 'PRIVATE-API-KEY');
+    const body = JSON.parse(request.body);
+    assert.equal(body.SendId, 'correlation-id');
+    assert.equal(body.IsAsync, true);
+    assert.deepEqual(body.SMSSendData.ToNumberList, ['15551234567']);
+    assert.deepEqual(body.SMSSendData.TextList, [baseDelivery.message]);
+    assert.equal(body.SMSSendData.IsAutomaticUnsubscribeLink, false);
+    assert.doesNotMatch(request.body, /PRIVATE-NONCE|PRIVATE-RISK/);
+    assert.equal(event('provider_selected').providerAuthMode, 'apiKey');
+    assert.equal(event('provider_response_processed').providerMessageId, 'pulseem-session');
+});
+
+test('Pulseem: voice is refused before any send, a Pulseem block is 422 and a rejection is 502', async () => {
+    usePulseem();
+    failure(await invoke(await envelope({ channel: 2 })), 502);
+    assert.equal(event('request_failed').failureStage, 'provider_request_build');
+    assert.equal(fetchMock.mock.callCount(), 0);
+
+    pulseemReply({ status: 'Error', error: 'SEND_FAILED', items: [{ toNumber: '15551234567', reference: 'r', message: 'BLOCKED' }] });
+    failure(await invoke(await envelope()), 422, 'provider_blocked');
+
+    process.env.PULSEEM_ALLOWED_COUNTRY_CODES = '972';
+    const sendsBefore = fetchMock.mock.callCount();
+    failure(await invoke(await envelope()), 502);
+    assert.equal(event('request_failed').failureStage, 'provider_request_build');
+    assert.equal(fetchMock.mock.callCount(), sendsBefore);
+    process.env.PULSEEM_ALLOWED_COUNTRY_CODES = '1';
+
+    pulseemReply({ status: 'Error', error: 'Your sender name is not approved.', items: [{ message: 'SUCCESS' }] });
+    failure(await invoke(await envelope()), 502);
 });
