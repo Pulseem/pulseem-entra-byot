@@ -49,15 +49,16 @@ the same SendSms text into a voice call, so voice needs its own account and key.
   - If the removal would leave no letter or digit, or would lose the code, the original text is sent.
   - The BYOT contract ([docs/CONTRACT.md](docs/CONTRACT.md)) requires only a nonblank localized message
     containing the passcode. In an SMS the sender name (`PULSEEM_SENDER_ID`) tells users who sent the code.
-  - This applies to SMS only. Voice keeps Microsoft's text (see the voice bullet below).
+  - Voice gets the same removal (see the voice bullet below).
 - The phone number must be E.164 (`+...`). `+9720...` is normalised to `972...`. A 9-digit number
   starting with 5 is refused, because Pulseem would rewrite it to an Israeli mobile.
 - `IsAutomaticUnsubscribeLink` is always `false`.
 - Results: `SUCCESS` -> 200; `BLOCKED`, `KOSHER`, `MIRS`, `PALESTINIAN_AUTHORITY`, `CANCELLED` -> 422;
   everything else (including Pulseem's HTTP 200 with `status: "Error"`) -> failure.
-- Voice requests use the same SendSms call, with the key in `pulseem-voice-api-key`. They keep Microsoft's
-  text, word `Microsoft` included, because a call shows no sender name. The code is read digit by digit
-  and the message is repeated, as the Telesign and Infobip adapters do (`voiceMessage.js`). Without a
+- Voice requests use the same SendSms call, with the key in `pulseem-voice-api-key`. The word `Microsoft`
+  is removed here too: in Pulseem's test, a voice request that kept the word failed the same way as SMS.
+  The code is then read digit by digit and the message is repeated, as the Telesign and Infobip adapters
+  do (`voiceMessage.js`). Without a
   usable voice key a voice request fails before anything is sent (502, `credential_unavailable`); SMS is
   unaffected. Both Entra policies (SMS and Voice) point at the same endpoint URL and application ID.
 - Voice calls go to the same numbers as SMS (E.164, allowed country codes). Office phone extensions are

@@ -165,12 +165,11 @@ const provider = Object.freeze({
             throw new Error('message is required');
         }
         const reference = referenceId(delivery);
-        // SMS: the word Microsoft is removed (see smsText). Voice keeps Microsoft's text, because a call has
-        // no sender name to tell the listener who is calling; the code is read digit by digit and the message
-        // twice, as the Telesign and Infobip adapters do.
-        const text = channel === 'voice'
-            ? buildVoiceMessage(delivery.message, delivery.otp)
-            : smsText(delivery.message, delivery.otp);
+        // The word Microsoft is removed on both channels (see smsText): a voice test on 2026-12-07 that kept the
+        // word failed the same way as SMS. For voice the code is then read digit by digit and the message twice,
+        // as the Telesign and Infobip adapters do.
+        const smsBody = smsText(delivery.message, delivery.otp);
+        const text = channel === 'voice' ? buildVoiceMessage(smsBody, delivery.otp) : smsBody;
         return {
             url: endpoint,
             method: 'POST',

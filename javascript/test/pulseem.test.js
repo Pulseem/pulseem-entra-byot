@@ -182,11 +182,11 @@ test('only unambiguous E.164 numbers inside the allowed country codes are sent',
     assert.throws(() => to('+972500000000', { PULSEEM_ALLOWED_COUNTRY_CODES: '972;1' }), /COUNTRY_CODES/);
 });
 
-test('voice uses the same SendSms call with Microsoft\'s text; the code is read digit by digit and the message twice', () => {
+test('voice uses the same SendSms call without the word Microsoft; the code is read digit by digit and the message twice', () => {
     const voice = (message, otp) => bodyOf({ channel: 'voice', delivery: delivery({ message, otp }) });
     const body = voice('Use verification code 123456 for Microsoft authentication.', '123456');
     assert.deepEqual(body.SMSSendData.TextList, [
-        'Use verification code 1, 2, 3, 4, 5, 6 for Microsoft authentication. Use verification code 1, 2, 3, 4, 5, 6 for Microsoft authentication.',
+        'Use verification code 1, 2, 3, 4, 5, 6 for authentication. Use verification code 1, 2, 3, 4, 5, 6 for authentication.',
     ]);
     assert.equal(body.SMSSendData.FromNumber, 'Pulseem');
     assert.deepEqual(body.SMSSendData.ToNumberList, ['972500000000']);
