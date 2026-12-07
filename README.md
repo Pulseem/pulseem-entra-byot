@@ -1,9 +1,9 @@
-# Pulseem SMS provider for Microsoft Entra ID (BYOT)
+# Pulseem SMS and voice provider for Microsoft Entra ID (BYOT)
 
 This repository is **Pulseem's provider fork** of Microsoft's open-source
 [external phone provider sample](https://github.com/Azure-Samples/ExternalPhoneProvider-AzureFunction-Sample)
 (Azure-Samples, MIT license), based on upstream commit `51d5ac9a`. It adds a Pulseem adapter so that
-Microsoft Entra ID can send SMS sign-in one-time codes through Pulseem, using Entra ID's
+Microsoft Entra ID can send sign-in one-time codes by SMS (and optionally by voice call) through Pulseem, using Entra ID's
 Bring Your Own Telephony (BYOT) option. Each organization deploys it as an Azure Function
 in its own Azure subscription.
 
@@ -12,14 +12,14 @@ in its own Azure subscription.
 
 ## Who it is for
 
-Organizations that use Microsoft Entra ID and want it to send SMS verification codes
-through their Pulseem account.
+Organizations that use Microsoft Entra ID and want it to send verification codes by SMS,
+and optionally by voice call, through their Pulseem account.
 
 ## What it supports
 
 | | |
 | --- | --- |
-| Channel | **SMS only.** Voice is not supported, so do not enable the voice method for this provider. |
+| Channels | **SMS**, and optionally **voice call**. Voice needs a second Pulseem API key, from an account on Pulseem's voice-conversion provider (see [After setup](#install)). |
 | Runtime | **JavaScript (Node.js) only.** The C# and Python folders and their releases contain no Pulseem adapter. |
 | Destinations | Israel (`972`) only, by default. To allow other country calling codes, add them to the setup command (see [Install](#install)). |
 | Routes | `global` and `eu`. Setup picks the route from your tenant. Both use the same Pulseem API endpoint, so the `eu` route is not a data-residency commitment. |
@@ -67,9 +67,14 @@ After setup:
 1. In the Azure portal, open **Key Vault** > **Secrets** > `pulseem-api-key`. If the secret
    did not exist yet, setup created it as a disabled placeholder. Select **New Version**,
    paste your Pulseem API key, and make sure the new version is **enabled**.
-2. Continue with Microsoft's customer guide:
+2. Optional, for voice calls: in the same Key Vault select **Generate/Import**, name the secret
+   `pulseem-voice-api-key`, and paste the API key of your Pulseem account that is configured for
+   voice conversion. The same sender name must be approved on that account. Setup's closing message
+   lists only `pulseem-api-key`; the voice key is this extra step. Skip it if you only use SMS.
+3. Continue with Microsoft's customer guide:
    [evaluation, policy and testing](docs/Set%20up%20SMS%20and%20voice%20with%20your%20own%20telephony%20provider%20by%20using%20APIs%20-%20BYOT.md#step-4-update-the-authentication-method-policy).
-   Setup's closing message also mentions voice. With Pulseem, test and enable **SMS only**.
+   The SMS and Voice policies use the same endpoint URL and application ID. Enable the Voice policy
+   only if you completed step 2, and test it with a live call before you move voice traffic.
 
 Settings, behaviour and tests of the Pulseem adapter are described in [PULSEEM.md](PULSEEM.md).
 

@@ -1,8 +1,14 @@
 'use strict';
 
-// Pulseem Direct Send API adapter (SMS only, API-key authentication).
+// Pulseem Direct Send API adapter (SMS and voice, API-key authentication).
 // Request: POST https://api.pulseem.com/api/v1/SmsApi/SendSms with header APIKEY.
 // Pulseem answers HTTP 200 for business errors too, so the body decides the outcome.
+//
+// Voice uses the same SendSms call. A Pulseem account is bound to one delivery provider, and an
+// account bound to Pulseem's voice-conversion provider turns the text into a voice call. So the
+// voice channel uses its own API key (Key Vault secret pulseem-voice-api-key, for that voice account)
+// while SMS keeps pulseem-api-key. Both Microsoft Entra ID policies (SMS and Voice) point at the same
+// endpoint; a voice request without a voice key fails before anything is sent.
 //
 // Asynchronous mode (the default) returns as soon as Pulseem accepts the request, so the reply
 // fits the Function's 2.5 s provider timeout. Its trade-off: Pulseem answers "Success" before its
@@ -12,6 +18,7 @@
 // timeout; Pulseem then still sends, so a timeout followed by a retry can deliver two codes.
 
 const { OUTCOME, ProviderResult, classifyFailure } = require('../providerResult');
+const { buildVoiceMessage } = require('../voiceMessage');
 
 const MAX_ID_LENGTH = 50;
 // Pulseem sender names: 3-11 English letters, digits, space, '_', '*' or '-', or a 12-digit number.
@@ -148,15 +155,22 @@ const provider = Object.freeze({
     name: 'pulseem',
     authenticationMode: 'apiKey',
     credentialSpec: Object.freeze({ mode: 'apiKey', keyVaultSecretName: 'pulseem-api-key' }),
+    voiceCredentialSpec: Object.freeze({ mode: 'apiKey', keyVaultSecretName: 'pulseem-voice-api-key' }),
 
     createRequest({ channel, endpoint, delivery, credential, env }) {
-        if (channel === 'voice') throw new Error('Pulseem supports SMS only');
+        if (channel !== 'sms' && channel !== 'voice') throw new Error('unsupported channel');
         const sender = String(env.PULSEEM_SENDER_ID ?? '').trim();
         if (!SENDER_PATTERN.test(sender)) throw new Error('PULSEEM_SENDER_ID is missing or invalid');
         if (typeof delivery.message !== 'string' || !delivery.message.trim()) {
             throw new Error('message is required');
         }
         const reference = referenceId(delivery);
+        // SMS: the word Microsoft is removed (see smsText). Voice keeps Microsoft's text, because a call has
+        // no sender name to tell the listener who is calling; the code is read digit by digit and the message
+        // twice, as the Telesign and Infobip adapters do.
+        const text = channel === 'voice'
+            ? buildVoiceMessage(delivery.message, delivery.otp)
+            : smsText(delivery.message, delivery.otp);
         return {
             url: endpoint,
             method: 'POST',
@@ -171,7 +185,7 @@ const provider = Object.freeze({
                 SMSSendData: {
                     FromNumber: sender,
                     ToNumberList: [recipient(delivery.phoneNumber, env)],
-                    TextList: [smsText(delivery.message, delivery.otp)],
+                    TextList: [text],
                     ReferenceList: [reference],
                     IsAutomaticUnsubscribeLink: false,
                 },

@@ -983,12 +983,41 @@ test('Pulseem: evaluation reads nothing; live SMS sends one SendSms with the Key
     assert.equal(event('provider_response_processed').providerMessageId, 'pulseem-session');
 });
 
-test('Pulseem: voice is refused before any send, a Pulseem block is 422 and a rejection is 502', async () => {
+test('Pulseem: voice sends SendSms with the voice account key and a paced, repeated text', async () => {
     usePulseem();
-    failure(await invoke(await envelope({ channel: 2 })), 502);
-    assert.equal(event('request_failed').failureStage, 'provider_request_build');
-    assert.equal(fetchMock.mock.callCount(), 0);
+    pulseemReply({ status: 'Success', error: null, items: [] });
+    const voice = await invoke(await envelope({ channel: 2 }));
+    assert.equal(voice.status, 200);
+    assert.equal(voice.jsonBody.nonce, baseDelivery.nonce);
+    assert.deepEqual(getSecret.mock.calls.map((call) => call.arguments[0]), ['pulseem-voice-api-key']);
+    assert.equal(fetchMock.mock.callCount(), 1);
+    const [url, request] = fetchMock.mock.calls[0].arguments;
+    assert.equal(url, 'https://api.pulseem.com/api/v1/SmsApi/SendSms');
+    assert.equal(request.headers.APIKEY, 'PRIVATE-API-KEY');
+    assert.deepEqual(JSON.parse(request.body).SMSSendData.TextList, [`${baseDelivery.message} ${baseDelivery.message}`]);
 
+    const sms = await invoke(await envelope());
+    assert.equal(sms.status, 200);
+    assert.equal(getSecret.mock.calls.at(-1).arguments[0], 'pulseem-api-key');
+    assert.deepEqual(JSON.parse(fetchMock.mock.calls.at(-1).arguments[1].body).SMSSendData.TextList, [baseDelivery.message]);
+    assert.doesNotMatch(JSON.stringify(records), /PRIVATE-MESSAGE|PRIVATE-API-KEY|918273/);
+});
+
+test('Pulseem: a voice request without a usable voice key fails before any send; SMS is unaffected', async () => {
+    usePulseem();
+    pulseemReply({ status: 'Success', error: null, items: [] });
+    getSecret.mock.mockImplementation(async (name) => (name === 'pulseem-voice-api-key'
+        ? { value: 'CUSTOMER-ACTION-REQUIRED', properties: { enabled: false } }
+        : { value: 'PRIVATE-API-KEY' }));
+    failure(await invoke(await envelope({ channel: 2 })), 502);
+    assert.equal(event('request_failed').failureReason, 'credential_unavailable');
+    assert.equal(fetchMock.mock.callCount(), 0);
+    assert.equal((await invoke(await envelope())).status, 200);
+    assert.equal(fetchMock.mock.callCount(), 1);
+});
+
+test('Pulseem: a Pulseem block is 422 and a rejection is 502', async () => {
+    usePulseem();
     pulseemReply({ status: 'Error', error: 'SEND_FAILED', items: [{ toNumber: '15551234567', reference: 'r', message: 'BLOCKED' }] });
     failure(await invoke(await envelope()), 422, 'provider_blocked');
 

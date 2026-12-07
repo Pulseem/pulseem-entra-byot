@@ -44,6 +44,7 @@ test('pulseem is selectable and uses API-key authentication from Key Vault', () 
     assert.equal(pulseem.name, 'pulseem');
     assert.equal(pulseem.authenticationMode, 'apiKey');
     assert.deepEqual(pulseem.credentialSpec, { mode: 'apiKey', keyVaultSecretName: 'pulseem-api-key' });
+    assert.deepEqual(pulseem.voiceCredentialSpec, { mode: 'apiKey', keyVaultSecretName: 'pulseem-voice-api-key' });
     assert.equal(profile.deployment.authentication.mode, pulseem.authenticationMode);
     assert.equal(profile.deployment.authentication.keyVaultSecretName, pulseem.credentialSpec.keyVaultSecretName);
 });
@@ -181,9 +182,23 @@ test('only unambiguous E.164 numbers inside the allowed country codes are sent',
     assert.throws(() => to('+972500000000', { PULSEEM_ALLOWED_COUNTRY_CODES: '972;1' }), /COUNTRY_CODES/);
 });
 
-test('voice and an empty message are refused', () => {
-    assert.throws(() => build({ channel: 'voice' }), /SMS only/);
+test('voice uses the same SendSms call with Microsoft\'s text; the code is read digit by digit and the message twice', () => {
+    const voice = (message, otp) => bodyOf({ channel: 'voice', delivery: delivery({ message, otp }) });
+    const body = voice('Use verification code 123456 for Microsoft authentication.', '123456');
+    assert.deepEqual(body.SMSSendData.TextList, [
+        'Use verification code 1, 2, 3, 4, 5, 6 for Microsoft authentication. Use verification code 1, 2, 3, 4, 5, 6 for Microsoft authentication.',
+    ]);
+    assert.equal(body.SMSSendData.FromNumber, 'Pulseem');
+    assert.deepEqual(body.SMSSendData.ToNumberList, ['972500000000']);
+    assert.equal(body.SMSSendData.IsAutomaticUnsubscribeLink, false);
+    assert.deepEqual(voice('Your code is 004213.', null).SMSSendData.TextList, ['Your code is 004213. Your code is 004213.']);
+    assert.deepEqual(bodyOf({ channel: 'sms' }).SMSSendData.TextList, ['Your code is 004213. PRIVATE-MESSAGE']);
+});
+
+test('an empty message and unknown channels are refused', () => {
     assert.throws(() => build({ delivery: delivery({ message: '   ' }) }), /message/);
+    assert.throws(() => build({ channel: 'fax' }), /channel/);
+    assert.throws(() => build({ channel: undefined }), /channel/);
 });
 
 test('the request never carries the nonce, the OTP field or the risk context', () => {

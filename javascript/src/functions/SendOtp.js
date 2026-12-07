@@ -152,6 +152,9 @@ app.http('SendOtp', {
                 return respond(502, { error: 'provider_delivery_failed', correlationId, requestId });
             }
 
+            // A provider may keep a separate credential for the voice channel (Pulseem: a second account).
+            const credentialSpec = channel === 'voice' && provider.voiceCredentialSpec
+                ? provider.voiceCredentialSpec : provider.credentialSpec;
             let credential;
             const credentialStarted = performance.now();
             try {
@@ -167,7 +170,7 @@ app.http('SendOtp', {
                         logContext.functionOutboundManagedIdentityClientId,
                 });
                 credential = await credentialTokenService.getCredentials(
-                    provider.credentialSpec,
+                    credentialSpec,
                     config,
                 );
             } catch (error) {
@@ -175,7 +178,7 @@ app.http('SendOtp', {
                 fail('provider_credentials', 'credential_unavailable', 502);
                 return respond(502, { error: 'provider_delivery_failed', correlationId, requestId });
             }
-            const needsIdentity = provider.credentialSpec.identityKeyVaultSecretName;
+            const needsIdentity = credentialSpec.identityKeyVaultSecretName;
             const credentialUnavailable = !credential
                 || (credential.mode === 'apiKey'
                     && (!credential.secret || (needsIdentity && !credential.identity)))
